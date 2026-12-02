@@ -21,12 +21,15 @@ s.style.cssText=`left:${Math.random()*96}vw;width:${w}px;height:${w*1.3}px;--c:$
 const stripped=s=>s.replace(/(ครับ|ค่ะ|คะ|นะ|หน่อย|ด้วย|ไหม|มั้ย|[?？!]|\s)+$/,'').trim();
 const user=()=>typeof me=='function'?me():null,fmt=d=>typeof th=='function'?th(d):d;
 const ST={pending:'รออนุมัติ',borrowed:'กำลังยืม',returned:'คืนแล้ว',rejected:'ไม่อนุมัติ',cancelled:'ยกเลิกแล้ว'};
-const MAILON=typeof CFG!='undefined'&&!!(CFG.mail&&CFG.mail.key),POL=typeof CFG!='undefined'?CFG:{maxDays:14,maxLoans:3};
+const MAILON=typeof CFG!='undefined'&&!!(CFG.mail&&CFG.mail.key),POL=typeof CFG!='undefined'?CFG:{maxDays:14,maxLoans:3,freePages:3};
 const N='ผมยังไม่มีข้อมูลเรื่องนี้ในระบบ สอบถามบรรณารักษ์ที่ห้องสมุดโดยตรงจะแม่นที่สุดครับ';
 const I=[
 [/สวัสดี|หวัดดี|hello|^hi$/i,async()=>'สวัสดีครับ ผมคือผู้ช่วยห้องสมุด ถามเรื่องการยืม การคืน การลงทะเบียน ค้นหาหนังสือ หรือสถานะของคุณได้เลย'],
 [/ขอบคุณ|thank/i,async()=>'ยินดีครับ มีอะไรถามได้อีกเสมอ'],
 [/ยกเลิก/,async()=>'ถ้าคำขอยังรออนุมัติ ไปที่หน้าประวัติแล้วกดยกเลิกคำขอได้เลยครับ ถ้าอนุมัติแล้วให้ติดต่อบรรณารักษ์'],
+[/อีบุ๊ก|ebook|e-book/i,async()=>`อีบุ๊กอ่านตัวอย่างฟรี ${POL.freePages||3} หน้าแรก ถ้าอยากอ่านต่อให้กดยืมในหน้าอ่านได้เลย ไม่ต้องรอแอดมินอนุมัติ อ่านได้จนถึงวันครบกำหนด และคืนเองได้ที่หน้าประวัติครับ`],
+[/สแกน|บาร์โค้ด|barcode|isbn/i,async()=>'ที่หน้ายืม-คืน กดปุ่ม สแกนบาร์โค้ด แล้วเล็งบาร์โค้ด ISBN ด้านหลังเล่ม ระบบจะเปิดรายละเอียดเล่มนั้นให้ กดขอยืมได้เลยครับ'],
+[/ข่าว|ประชาสัมพันธ์|เข้าใหม่|ประกาศ/,async()=>'ดูหนังสือเข้าใหม่และประกาศของห้องสมุดได้ที่เมนู ข่าวสาร ครับ'],
 [/สถานะ|ของฉัน|ประวัติ|ค้างคืน|ยืมอะไรอยู่|กำหนดคืน/,async()=>{const m=user();if(!m)return'เข้าสู่ระบบก่อน ผมจะดูสถานะการยืมของคุณให้ได้ครับ';if(m.role!='user')return'บัญชีแอดมินไม่มีรายการยืมส่วนตัวครับ ดูรายการทั้งหมดได้ที่หน้าจัดการระบบ';
 const L=(await load('loans',[])).d.filter(l=>l.uid==m.id&&['pending','borrowed'].includes(l.status));
 return L.length?'รายการของคุณตอนนี้\n'+L.map(l=>`• ${l.item} (${ST[l.status]}) กำหนดคืน ${fmt(l.due)}`).join('\n'):'ตอนนี้คุณไม่มีรายการที่ค้างอยู่ครับ'}],

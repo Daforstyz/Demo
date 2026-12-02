@@ -3,6 +3,7 @@ const CFG = {
   branch: 'main',
   maxDays: 14,  // เลือกวันคืนได้ไม่เกินกี่วัน
   maxLoans: 3,  // ยืม/จองพร้อมกันได้สูงสุดกี่เล่ม
+  freePages: 3, // อีบุ๊กอ่านฟรีกี่หน้าแรก
   // TODO: ย้ายการตรวจรหัสแอดมินไปที่ Worker แล้วลบสองบรรทัดนี้ (ต้องแก้ login.html ด้วย)
   adminUser: 'admin',
   adminHash: 'bc78e58d55cde1346e68f8e5fe588dedf62fa457aa646a500a53347faff6ee24',
@@ -59,7 +60,7 @@ const homeOf = r => r === 'admin' ? 'Admin.html' : 'borrow.html';
 function guard(role) {
   const m = me();
   if (!m) { location.replace('login.html'); throw new Error('ต้องเข้าสู่ระบบก่อน'); }
-  if (m.role !== role) { location.replace(homeOf(m.role)); throw new Error('ไม่มีสิทธิ์เข้าหน้านี้'); }
+  if (role !== '*' && m.role !== role) { location.replace(homeOf(m.role)); throw new Error('ไม่มีสิทธิ์เข้าหน้านี้'); }
   return m;
 }
 
@@ -78,11 +79,12 @@ function logout() {
 function nav(on) {
   const a = me().role === 'admin';
   const L = a
-    ? [['Admin.html', 'shield', 'จัดการระบบ']]
-    : [['borrow.html', 'book', 'ยืม-คืน'], ['History.html', 'clock', 'ประวัติ'], ['Register.html', 'user', 'โปรไฟล์']];
+    ? [['Admin.html', 'shield', 'จัดการระบบ'], ['news.html', 'file', 'ข่าวสาร']]
+    : [['borrow.html', 'book', 'ยืม-คืน'], ['news.html', 'file', 'ข่าวสาร'], ['History.html', 'clock', 'ประวัติ'], ['Register.html', 'user', 'โปรไฟล์']];
   document.body.insertAdjacentHTML('afterbegin',
     `<header class="top"><b>${ic('book')} ระบบยืมคืน</b>${L.map(([h, i, t]) =>
       `<a class="${h == on ? 'on' : ''}" href="${h}">${ic(i)}${t}</a>`).join('')}<button onclick="logout()">${ic('out')}ออก</button></header>`);
+  overdueCheck();
 }
 
 /* ===== ข้อมูล: ผ่าน Cloudflare Worker เท่านั้น (ตัดโหมด GitHub token ออกแล้ว) ===== */
@@ -162,5 +164,142 @@ const FORM = (u = {}) => `<label>ชื่อ</label><input id="first" required 
 const GET = () => Object.fromEntries(
   ['first', 'last', 'level', 'group', 'dept', 'major', 'dob', 'email'].map(k => [k, $('#' + k).value.trim()])
 );
+
+/* ===== รูปปก: รับทั้ง data URI และลิงก์ https ===== */
+const okImg = v => typeof v === 'string' && (v.startsWith('data:image/') || /^https:\/\//.test(v));
+const imgCss = v => "url('" + String(v).replace(/['"()\\\s<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) + "')";
+const isNew = b => !!b.added && b.added >= ymd(addDays(-30));
+
+/* ===== ISBN / บาร์โค้ด ===== */
+// คืนค่า ISBN-13 ที่ถูกต้อง (แปลง ISBN-10 ให้) หรือ null
+const isbnOK = s => {
+  s = String(s || '').replace(/[\s-]/g, '').toUpperCase();
+  if (/^\d{13}$/.test(s)) {
+    if (!/^97[89]/.test(s)) return null;
+    let t = 0; for (let i = 0; i < 12; i++) t += +s[i] * (i % 2 ? 3 : 1);
+    return (10 - t % 10) % 10 === +s[12] ? s : null;
+  }
+  if (/^\d{9}[\dX]$/.test(s)) {
+    let t = 0; for (let i = 0; i < 9; i++) t += +s[i] * (10 - i);
+    t += s[9] === 'X' ? 10 : +s[9];
+    if (t % 11) return null;
+    const b = '978' + s.slice(0, 9); let c = 0;
+    for (let i = 0; i < 12; i++) c += +b[i] * (i % 2 ? 3 : 1);
+    return b + (10 - c % 10) % 10;
+  }
+  return null;
+};
+
+// ดึงข้อมูลหนังสือจาก Google Books แล้วสำรองด้วย Open Library (หนังสือไทยบางเล่มอาจไม่มี)
+async function lookupISBN(isbn) {
+  const get = async u => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
+    try { const r = await fetch(u, { signal: c.signal }); return r.ok ? await r.json() : null; }
+    catch (e) { return null; } finally { clearTimeout(t); }
+  };
+  const yr = s => { const m = /(\d{4})/.exec(s || ''); if (!m) return ''; const n = +m[1]; return String(n >= 2400 ? n : n + 543); };
+  let j = await get('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn);
+  const v = j && j.items && j.items[0] && j.items[0].volumeInfo;
+  if (v && v.title) return {
+    title: v.title + (v.subtitle ? ' ' + v.subtitle : ''), author: (v.authors || []).join(', '), pub: v.publisher || '',
+    year: yr(v.publishedDate), desc: (v.description || '').slice(0, 400), type: (v.categories || [])[0] || '',
+    img: v.imageLinks ? String(v.imageLinks.thumbnail || v.imageLinks.smallThumbnail || '').replace(/^http:/, 'https:') : ''
+  };
+  j = await get('https://openlibrary.org/api/books?bibkeys=ISBN:' + isbn + '&format=json&jscmd=data');
+  const o = j && j['ISBN:' + isbn];
+  if (o && o.title) return {
+    title: o.title, author: (o.authors || []).map(a => a.name).join(', '), pub: ((o.publishers || [])[0] || {}).name || '',
+    year: yr(o.publish_date), desc: '', type: ((o.subjects || [])[0] || {}).name || '',
+    img: o.cover ? (o.cover.medium || o.cover.small || '') : ''
+  };
+  return null;
+}
+
+async function startCam(video, got, msg) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Error('เบราว์เซอร์นี้ใช้กล้องไม่ได้');
+  let nat = null;
+  if ('BarcodeDetector' in window) { try { nat = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] }); } catch (e) {} }
+  if (nat) {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .catch(() => { throw Error('เปิดกล้องไม่ได้ (ต้องอนุญาตให้ใช้กล้อง)'); });
+    video.srcObject = stream; await video.play();
+    const t = setInterval(async () => { try { for (const c of await nat.detect(video)) if (got(c.rawValue)) return; } catch (e) {} }, 300);
+    return () => { clearInterval(t); stream.getTracks().forEach(x => x.stop()); };
+  }
+  if (!window.ZXing) await new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+    s.onload = ok; s.onerror = () => no(Error('โหลดตัวสแกนไม่ได้')); document.head.append(s);
+  });
+  const r = new ZXing.BrowserMultiFormatReader();
+  Promise.resolve(r.decodeFromVideoDevice(null, video, res => { if (res) got(res.getText()); }))
+    .catch(() => { msg.textContent = 'เปิดกล้องไม่ได้ — พิมพ์เลข ISBN แทนได้'; });
+  return () => { try { r.reset(); } catch (e) {} };
+}
+
+// เปิดหน้าสแกน คืน Promise<ISBN-13 | null>  (รองรับกล้อง, เครื่องยิงบาร์โค้ด USB และพิมพ์เอง)
+function scanISBN() {
+  return new Promise(resolve => {
+    const o = document.createElement('div');
+    o.className = 'scn';
+    o.innerHTML = `<div class="scb"><video playsinline muted></video></div><small id="scm">เล็งบาร์โค้ด (ISBN) ด้านหลังเล่มให้อยู่กลางภาพ</small><form class="sr"><input inputmode="numeric" placeholder="หรือพิมพ์ / ยิงด้วยเครื่องสแกน แล้วกด Enter" aria-label="ISBN"><button class="btn">ตกลง</button></form><button type="button" class="btn g">ปิด</button>`;
+    document.body.append(o);
+    const v = o.querySelector('video'), inp = o.querySelector('input'), msg = o.querySelector('#scm');
+    let stop = () => {}, done = false;
+    const onKey = e => { if (e.key === 'Escape') finish(null); };
+    const finish = r => { if (done) return; done = true; stop(); o.remove(); removeEventListener('keydown', onKey); resolve(r); };
+    addEventListener('keydown', onKey);
+    const got = raw => { const i = isbnOK(raw); if (i) finish(i); return !!i; };
+    o.querySelector('form').onsubmit = e => { e.preventDefault(); if (!got(inp.value)) msg.textContent = 'ISBN ไม่ถูกต้อง ตรวจเลขอีกครั้ง'; };
+    o.querySelector('button.g').onclick = () => finish(null);
+    inp.focus();
+    startCam(v, got, msg).then(s => { if (done) s(); else stop = s; }).catch(e => { msg.textContent = e.message + ' — พิมพ์เลข ISBN แทนได้'; });
+  });
+}
+
+/* ===== อีบุ๊ก ===== */
+const canRead = (loans, uid, id) => loans.some(l => l.uid === uid && l.itemId === id && l.status === 'borrowed' && l.due >= today());
+
+// ยืมอีบุ๊ก: อนุมัติอัตโนมัติ ไม่จำกัดจำนวน คืนค่าวันครบกำหนด
+async function borrowEbook(m, bk, days) {
+  const due = ymd(addDays(Math.min(days, CFG.maxDays)));
+  const u = (await load('users', {})).d[m.id];
+  if (!u) throw new Error('ไม่พบบัญชีของคุณในระบบ (อาจถูกลบ)');
+  await upd('loans', [], d => {
+    if (d.some(l => l.uid === m.id && l.itemId === bk.id && l.status === 'borrowed' && l.due >= today())) throw new Error('คุณยืมอีบุ๊กเล่มนี้อยู่แล้ว');
+    const n = Math.max(0, ...d.map(l => +String(l.no).slice(1) || 0)) + 1;
+    d.push({ no: 'L' + String(n).padStart(4, '0'), uid: m.id, name: u.first + ' ' + u.last, level: u.level, group: u.group, dept: u.dept, major: u.major, item: bk.title, itemId: bk.id, ebook: true, borrowDate: today(), due, status: 'borrowed' });
+  });
+  return due;
+}
+
+/* ===== แจ้งเตือนคืนเกินกำหนด: แถบแดงทุกหน้า + หน้าต่างเด้งหนึ่งครั้งต่อการเข้าใช้ ===== */
+async function overdueCheck() {
+  try {
+    const m = me();
+    if (!m || m.role !== 'user') return;
+    const L = (await load('loans', [])).d.filter(l => l.uid === m.id && l.status === 'borrowed' && !l.ebook && l.due && l.due < today());
+    if (!L.length) return;
+    const days = l => Math.max(1, Math.round((new Date(today()) - new Date(l.due)) / 864e5));
+    const hd = document.querySelector('header.top');
+    if (hd && !document.getElementById('odb')) hd.insertAdjacentHTML('afterend', `<div id="odb" class="odb">⚠ คุณมี ${L.length} รายการเกินกำหนดคืน กรุณานำมาคืนที่ห้องสมุดโดยเร็ว</div>`);
+    const key = L.map(l => l.no).join(',');
+    if (sessionStorage.odSeen === key) return;
+    sessionStorage.odSeen = key;
+    document.body.insertAdjacentHTML('beforeend', `<div class="odm" id="odm"><div class="odp" role="alertdialog" aria-modal="true"><h2>⚠ คืนหนังสือเกินกำหนด</h2><p>คุณมีหนังสือที่ต้องคืนแล้ว กรุณานำมาคืนที่ห้องสมุดโดยเร็ว</p><ul>${L.map(l => `<li><b>${esc(l.item)}</b><br><span>เกินกำหนด ${days(l)} วัน · กำหนดคืน ${th(l.due)}</span></li>`).join('')}</ul><button class="btn" onclick="document.getElementById('odm').remove()">รับทราบ</button></div></div>`);
+  } catch (e) {}
+}
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+.odb{background:#b3122d;color:#fff;text-align:center;padding:8px 14px;font-weight:600;font-size:.92rem}
+.odm,.scn{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.78);backdrop-filter:blur(4px)}
+.odp{width:min(440px,100%);background:#1c0b12;border:2px solid #ff3d58;border-radius:22px;padding:24px;color:#f6eeee;box-shadow:0 0 60px -10px rgba(255,61,88,.6);animation:up .3s both}
+.odp h2{color:#ff6b80;margin:0 0 8px;font-size:1.4rem}.odp ul{margin:14px 0 18px 18px}.odp li{margin-bottom:8px}.odp li span{color:#c9abb0;font-size:.85rem}
+.scn{flex-direction:column;gap:12px;z-index:95;background:rgba(0,0,0,.94)}
+.scb{position:relative;width:min(460px,100%)}
+.scb video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:16px;background:#000;display:block}
+.scb::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:2px;background:#ff3d58;box-shadow:0 0 12px #ff3d58;pointer-events:none}
+.scn .sr{display:flex;gap:8px;width:min(460px,100%)}.scn small{color:#c9abb0;text-align:center;max-width:460px}
+` }));
 
 document.head.append(Object.assign(document.createElement('script'), { src: 'extras.js' }));

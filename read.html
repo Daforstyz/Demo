@@ -1,0 +1,36 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#12060a"><title>อ่านอีบุ๊ก</title><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><style>
+main{max-width:760px}
+.rd{min-height:340px;padding:28px 26px;font-size:1.08rem;line-height:1.95;white-space:pre-wrap;word-break:break-word}
+.lock{min-height:340px;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:28px 20px}
+.lock h2{font-size:1.4rem}.lock select{width:auto;min-width:130px}
+.rn{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}.rn span{color:var(--mut)}
+.bk{display:inline-block;margin-bottom:10px}
+</style></head><body><main>
+<a class="mut bk" href="borrow.html">← กลับหน้ายืม-คืน</a><h1 id="t">กำลังโหลด...</h1><p class="mut" id="sub"></p>
+<div class="card" id="pg"></div>
+<div class="rn"><button class="btn g" id="pr">← ก่อนหน้า</button><span id="pn"></span><button class="btn" id="nx">ถัดไป →</button></div>
+</main>
+<script src="app.js"></script><script>
+const m=guard('*');nav('');const isAdmin=m.role=='admin',id=new URLSearchParams(location.search).get('id');
+let book=null,pages=[],loans=[],i=0,access=false;
+const myLoan=()=>loans.find(l=>l.uid==m.id&&l.itemId==id&&l.status=='borrowed'&&l.due>=today());
+function render(){
+$('#t').textContent=book.title;
+const lk=i>=CFG.freePages&&!access,n=pages.length,ml=myLoan();
+$('#sub').textContent=[book.author,isAdmin?'โหมดผู้ดูแล: อ่านได้ทุกหน้า':access&&ml?'คุณยืมอยู่ อ่านได้ถึง '+th(ml.due):'ตัวอย่างฟรี '+CFG.freePages+' หน้าแรก · ยืมเพื่ออ่านต่อ'].filter(Boolean).join(' · ');
+if(!lk){$('#pg').className='card rd';$('#pg').textContent=pages[i]}
+else{$('#pg').className='card lock';$('#pg').innerHTML=`<h2>🔒 อ่านต่อได้เมื่อยืมอีบุ๊กเล่มนี้</h2><p class="mut">อีบุ๊กไม่ต้องรอแอดมินอนุมัติ ยืมแล้วอ่านได้ทันทีจนถึงวันครบกำหนด</p><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><select id="dd" aria-label="ระยะเวลายืม">${[3,7,14].filter(d=>d<=CFG.maxDays).map(d=>`<option value="${d}" ${d==7?'selected':''}>ยืม ${d} วัน</option>`).join('')}</select><button class="btn" id="bw">${ic('book')}ยืมอีบุ๊ก</button></div>`;
+$('#bw').onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await borrowEbook(m,book,+$('#dd').value);loans=(await load('loans',[])).d;access=true;render()}catch(er){alert(er.message);b.disabled=false}}}
+$('#pn').textContent='หน้า '+(i+1)+' / '+n;$('#pr').disabled=i<=0;$('#nx').disabled=i>=n-1}
+const step=d=>{const j=i+d;if(j>=0&&j<pages.length&&book){i=j;render();scrollTo({top:0})}};
+$('#pr').onclick=()=>step(-1);$('#nx').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key=='ArrowLeft')step(-1);if(e.key=='ArrowRight')step(1)});
+$('#pr').disabled=$('#nx').disabled=true;
+(async()=>{try{
+const [b,c,l]=await Promise.all([load('books',[]),load('content',{news:[],ebooks:{}}),load('loans',[])]);
+book=b.d.find(x=>x.id==id);
+if(!book||!book.ebook){$('#t').textContent='ไม่พบอีบุ๊กเล่มนี้';$('#pg').remove();return}
+pages=((c.d.ebooks||{})[id]||{}).pages||[];loans=l.d;access=isAdmin||canRead(loans,m.id,id);
+if(!pages.length){$('#t').textContent=book.title;$('#pg').textContent='ยังไม่มีเนื้อหาของอีบุ๊กเล่มนี้';return}
+render()}catch(e){$('#t').textContent='เปิดไม่ได้';$('#pg').textContent=e.message}})();
+</script></body></html>

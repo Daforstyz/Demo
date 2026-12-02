@@ -10,8 +10,11 @@
 .sm b{margin-left:8px}.sm .w{border-color:#ff3d58;color:#ff8a9b}
 .fl{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.fl>*{flex:1;min-width:160px}
 .od{background:#b3122d!important;color:#fff!important}
+.wf{grid-column:1/-1}.ir{display:flex;gap:8px}.ir input{flex:1}
+.af textarea{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;background:rgba(255,255,255,.06);color:var(--ink)}
+.af textarea:focus{outline:0;border-color:var(--red)}.rmi input{width:auto;padding:0}
 </style></head><body><main>
-<div class="tabs noprint"><button class="btn" data-t="req" onclick="show('req')">คำขอ</button><button class="btn g" data-t="items" onclick="show('items')">จัดการรายการ</button><button class="btn g" data-t="users" onclick="show('users')">ผู้ใช้</button><button class="btn g" data-t="rep" onclick="show('rep')">รายงาน PDF</button></div><div id="v"></div></main>
+<div class="tabs noprint"><button class="btn" data-t="req" onclick="show('req')">คำขอ</button><button class="btn g" data-t="items" onclick="show('items')">จัดการรายการ</button><button class="btn g" data-t="users" onclick="show('users')">ผู้ใช้</button><button class="btn g" data-t="news" onclick="show('news')">ประชาสัมพันธ์</button><button class="btn g" data-t="rep" onclick="show('rep')">รายงาน PDF</button></div><div id="v"></div></main>
 <script src="app.js"></script><script>
 guard('admin');nav('Admin.html');let loans=[],books=[],users={};
 const ST={pending:'รออนุมัติ',borrowed:'กำลังยืม',returned:'คืนแล้ว',rejected:'ไม่อนุมัติ',cancelled:'ยกเลิกแล้ว'};
@@ -19,15 +22,16 @@ async function ref(){[loans,books,users]=(await Promise.all([load('loans',[]),lo
 async function show(t){try{await ref();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('g',b.dataset.t!=t));window[t+'V']()}catch(e){$('#v').textContent=e.message}}
 let rf='pending',rq='',busy=false;
 const isAct=s=>['pending','borrowed'].includes(s);
-const late=l=>l.status=='borrowed'&&l.due&&l.due<today();
+const late=l=>l.status=='borrowed'&&!l.ebook&&l.due&&l.due<today();
 const lateDays=l=>Math.max(1,Math.round((new Date(today())-new Date(l.due))/864e5));
-const actN=id=>loans.filter(l=>l.itemId==id&&isAct(l.status)).length;
+const actB=l=>isAct(l.status)&&!l.ebook;
+const actN=id=>loans.filter(l=>l.itemId==id&&actB(l)).length;
 function reqV(){const c=s=>loans.filter(l=>l.status==s).length,od=loans.filter(late).length;
 $('#v').innerHTML=`<div class="sm noprint"><span class="${c('pending')?'w':''}">รออนุมัติ<b>${c('pending')}</b></span><span>กำลังยืม<b>${c('borrowed')}</b></span><span class="${od?'w':''}">เกินกำหนด<b>${od}</b></span></div><div class="fl noprint"><select id="rf"><option value="all">ทุกสถานะ</option><option value="pending">รออนุมัติ</option><option value="borrowed">กำลังยืม</option><option value="late">เกินกำหนดคืน</option><option value="returned">คืนแล้ว</option><option value="rejected">ไม่อนุมัติ</option><option value="cancelled">ยกเลิกแล้ว</option></select><input id="rs" type="search" placeholder="ค้นหาชื่อผู้ยืม / รายการ / เลขที่"></div><div class="wrap" id="rt"></div>`;
 $('#rf').value=rf;$('#rs').value=rq;
 $('#rf').onchange=e=>{rf=e.target.value;reqT()};$('#rs').oninput=e=>{rq=e.target.value.trim().toLowerCase();reqT()};reqT()}
 function reqT(){const L=loans.slice().reverse().filter(l=>(rf=='all'||(rf=='late'?late(l):l.status==rf))&&(!rq||[l.name,l.item,l.no,l.group].join(' ').toLowerCase().includes(rq)));
-$('#rt').innerHTML=`<table><tr><th>เลขที่</th><th>ผู้ยืม</th><th>รายการ</th><th>ยืม</th><th>กำหนดคืน</th><th>สถานะ</th><th></th></tr>${L.map(l=>`<tr><td>${l.no}</td><td>${esc(l.name)}<br>${esc(l.level)}</td><td>${esc(l.item)}</td><td>${th(l.borrowDate)}</td><td${late(l)?' style="color:#ff8a9b"':''}>${th(l.due)}</td><td>${late(l)?`<span class="tag od">เกินกำหนด ${lateDays(l)} วัน</span>`:`<span class="tag">${ST[l.status]}</span>`}</td><td>${l.status=='pending'?`<button class="btn" onclick="setL('${l.no}','borrowed')">${ic('check')}อนุมัติ</button> <button class="btn g" onclick="setL('${l.no}','rejected')">ปฏิเสธ</button>`:l.status=='borrowed'?`<button class="btn" onclick="setL('${l.no}','returned')">${ic('check')}รับคืน</button>`:''}</td></tr>`).join('')||'<tr><td colspan=7>ไม่มีรายการ</td></tr>'}</table>`}
+$('#rt').innerHTML=`<table><tr><th>เลขที่</th><th>ผู้ยืม</th><th>รายการ</th><th>ยืม</th><th>กำหนดคืน</th><th>สถานะ</th><th></th></tr>${L.map(l=>`<tr><td>${l.no}</td><td>${esc(l.name)}<br>${esc(l.level)}</td><td>${esc(l.item)}${l.ebook?' <span class="tag">อีบุ๊ก</span>':''}</td><td>${th(l.borrowDate)}</td><td${late(l)?' style="color:#ff8a9b"':''}>${th(l.due)}</td><td>${late(l)?`<span class="tag od">เกินกำหนด ${lateDays(l)} วัน</span>`:`<span class="tag">${ST[l.status]}</span>`}</td><td>${l.status=='pending'?`<button class="btn" onclick="setL('${l.no}','borrowed')">${ic('check')}อนุมัติ</button> <button class="btn g" onclick="setL('${l.no}','rejected')">ปฏิเสธ</button>`:l.status=='borrowed'&&!l.ebook?`<button class="btn" onclick="setL('${l.no}','returned')">${ic('check')}รับคืน</button>`:''}</td></tr>`).join('')||'<tr><td colspan=7>ไม่มีรายการ</td></tr>'}</table>`}
 async function setL(no,st){if(busy)return;busy=true;let x;
 try{const bk=st=='borrowed'?(await load('books',[])).d:[];
 await upd('loans',[],d=>{x=d.find(y=>y.no==no);if(!x)throw Error('ไม่พบรายการยืมนี้');
@@ -39,36 +43,72 @@ const e=(users[x.uid]||{}).email,b={'เลขที่การยืม':x.no,
 if(st=='borrowed')mail(e,'อนุมัติการยืม',{...b,'รายละเอียดที่ยืม':x.item,'วันที่ยืม':th(x.borrowDate),'วันที่คืน':th(x.due)});
 if(st=='returned')mail(e,'การคืนสำเร็จ',{'เรื่อง':'การคืน','เลขที่การคืน':x.retNo,'เลขอ้างอิงการยืม':x.no,...b,'วันที่ยืม':th(x.borrowDate),'วันที่ต้องคืน':th(x.due),'วันที่คืนสำเร็จ':th(x.retDate)});
 busy=false;await show('req')}catch(e){alert(e.message)}finally{busy=false}}
-let editId=null,newImg=null,delImg=false;
-const okImg=v=>typeof v=='string'&&v.startsWith('data:image/');
+let editId=null,newImg=null,urlImg='',delImg=false;
+const CT=()=>({news:[],ebooks:{}});
 const yearMax=()=>new Date().getFullYear()+544;
 const yearOk=v=>!v||(/^\d{4}$/.test(v)&&+v>=2400&&+v<=yearMax());
 // ย่อรูปให้ไม่เกิน 300x400 แล้วบีบเป็น JPEG เพื่อให้ไฟล์ข้อมูลไม่บวม
 const toImg=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();
 im.onload=()=>{const k=Math.min(1,300/im.width,400/im.height),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.75))};
 im.onerror=()=>{URL.revokeObjectURL(u);no(Error('ไฟล์รูปไม่ถูกต้อง'))};im.src=u});
-function pv(){const b=editId&&books.find(x=>x.id==editId),old=b&&okImg(b.img)?b.img:null,cur=newImg||(delImg?null:old);
-$('#pv').innerHTML=(cur?`<img class="bi" src="${cur}" alt="">`:'')+(old&&!newImg?`<label class="rmi"><input type="checkbox" id="rmi" ${delImg?'checked':''}> ลบรูปเดิม</label>`:'');
+function pv(){const b=editId&&books.find(x=>x.id==editId),old=b&&okImg(b.img)?b.img:null,cur=newImg||urlImg||(delImg?null:old);
+$('#pv').innerHTML=(cur?`<img class="bi" src="${esc(cur)}" alt="" onerror="this.style.display='none'">`:'')+(old&&!newImg&&!urlImg?`<label class="rmi"><input type="checkbox" id="rmi" ${delImg?'checked':''}> ลบรูปเดิม</label>`:'');
 const c=$('#rmi');if(c)c.onchange=()=>{delImg=c.checked;pv()}}
-function itemsV(){editId=null;newImg=null;delImg=false;
-$('#v').innerHTML=`<form class="card af" id="af"><div><label>ชื่อ</label><input id="n" required></div><div><label>ประเภท</label><input id="ty"></div><div><label>สำนักพิมพ์</label><input id="pub"></div><div><label>ปีที่พิมพ์ (พ.ศ.)</label><input id="yr" type="number" min="2400" max="${yearMax()}" placeholder="เช่น 2566"></div><div><label>จำนวน</label><input id="q" type="number" min="1" value="1"></div><div><label>รูปปก</label><input id="img" type="file" accept="image/*"><div id="pv"></div></div><div class="afb"><button class="btn" id="sb">${ic('plus')}เพิ่ม</button><button type="button" class="btn g" id="cb" style="display:none">ยกเลิก</button></div></form><br><div class="wrap"><table><tr><th>รูป</th><th>ชื่อ</th><th>ประเภท</th><th>สำนักพิมพ์</th><th>ปีที่พิมพ์</th><th>จำนวน</th><th></th></tr>${books.map(b=>`<tr><td>${okImg(b.img)?`<img class="bi" src="${b.img}" alt="">`:'<div class="bi"></div>'}</td><td>${esc(b.title)}</td><td>${esc(b.type)}</td><td>${esc(b.pub)}</td><td>${esc(b.year)}</td><td>${b.qty} <small>(ยืม/จองอยู่ ${actN(b.id)})</small></td><td><button class="btn g" onclick="edB('${b.id}')">${ic('edit')}แก้ไข</button> <button class="btn g" onclick="rmB('${b.id}')">${ic('trash')}ลบ</button></td></tr>`).join('')||'<tr><td colspan=7>ยังไม่มีรายการ</td></tr>'}</table></div>`;
+async function doLookup(raw){const msg=$('#isbnMsg'),isbn=isbnOK(raw);
+if(!isbn){msg.textContent='ISBN ไม่ถูกต้อง ตรวจเลขอีกครั้ง';return}
+$('#isbn').value=isbn;
+const dup=books.find(b=>b.isbn==isbn&&b.id!=editId);
+if(dup){if(confirm(`มี "${dup.title}" ในระบบแล้ว (${dup.qty} เล่ม) เพิ่มอีก 1 เล่มไหม?`)){try{await upd('books',[],d=>{const x=d.find(z=>z.id==dup.id);if(!x)throw Error('ไม่พบรายการนี้แล้ว');x.qty=(+x.qty||0)+1});show('items')}catch(e){alert(e.message)}}else{$('#isbn').value='';msg.textContent=''}return}
+msg.textContent='กำลังค้นหาข้อมูล...';
+const r=await lookupISBN(isbn);
+if(!r){msg.textContent='ไม่พบข้อมูลของ ISBN นี้ในฐานข้อมูลออนไลน์ กรอกข้อมูลเองได้เลย';return}
+const set=(i,v)=>{if(v&&!$('#'+i).value)$('#'+i).value=v};
+set('n',r.title);set('au',r.author);set('pub',r.pub);set('yr',r.year);set('ty',r.type);set('ds',r.desc);
+if(r.img&&!newImg){urlImg=r.img;pv()}
+msg.textContent='พบข้อมูลแล้ว ตรวจสอบความถูกต้องก่อนบันทึก'}
+function itemsV(){editId=null;newImg=null;urlImg='';delImg=false;
+$('#v').innerHTML=`<form class="card af" id="af"><div class="wf"><label>ISBN (บาร์โค้ดด้านหลังเล่ม)</label><div class="ir"><input id="isbn" inputmode="numeric" placeholder="978..."><button type="button" class="btn g" id="scb">สแกน</button><button type="button" class="btn g" id="lkb">ดึงข้อมูล</button></div><small class="mut" id="isbnMsg"></small></div>
+<div><label>ชื่อ</label><input id="n" required></div><div><label>ผู้แต่ง</label><input id="au"></div><div><label>ประเภท</label><input id="ty"></div><div><label>สำนักพิมพ์</label><input id="pub"></div>
+<div><label>ปีที่พิมพ์ (พ.ศ.)</label><input id="yr" type="number" min="2400" max="${yearMax()}" placeholder="เช่น 2566"></div><div><label>จำนวน</label><input id="q" type="number" min="1" value="1"></div>
+<div><label>รูปปก</label><input id="img" type="file" accept="image/*"><div id="pv"></div></div>
+<div class="wf"><label>รายละเอียดย่อ</label><textarea id="ds" rows="3"></textarea></div>
+<div class="wf"><label class="rmi"><input type="checkbox" id="eb"> เป็นอีบุ๊ก (ไม่จำกัดจำนวน ยืมแล้วอ่านออนไลน์ อนุมัติอัตโนมัติ)</label><div id="ebw" style="display:none"><label>เนื้อหา คั่นแต่ละหน้าด้วยบรรทัดที่มีแค่ --- (อ่านฟรี ${CFG.freePages} หน้าแรก ต้องมีอย่างน้อย ${CFG.freePages+1} หน้า)</label><textarea id="ep" rows="10"></textarea></div></div>
+<div class="afb"><button class="btn" id="sb">${ic('plus')}เพิ่ม</button><button type="button" class="btn g" id="cb" style="display:none">ยกเลิก</button></div></form><br>
+<div class="wrap"><table><tr><th>รูป</th><th>ชื่อ</th><th>ประเภท</th><th>สำนักพิมพ์</th><th>ปีที่พิมพ์</th><th>จำนวน</th><th></th></tr>${books.map(b=>`<tr><td>${okImg(b.img)?`<img class="bi" src="${esc(b.img)}" alt="" onerror="this.style.display='none'">`:'<div class="bi"></div>'}</td><td>${esc(b.title)}${b.ebook?' <span class="tag">อีบุ๊ก</span>':''}<br><small class="mut">${esc([b.author,b.isbn].filter(Boolean).join(' · '))}</small></td><td>${esc(b.type)}</td><td>${esc(b.pub)}</td><td>${esc(b.year)}</td><td>${b.ebook?'ไม่จำกัด':`${b.qty} <small>(ยืม/จองอยู่ ${actN(b.id)})</small>`}</td><td><button class="btn g" onclick="edB('${b.id}')">${ic('edit')}แก้ไข</button> <button class="btn g" onclick="rmB('${b.id}')">${ic('trash')}ลบ</button></td></tr>`).join('')||'<tr><td colspan=7>ยังไม่มีรายการ</td></tr>'}</table></div>`;
+$('#eb').onchange=()=>{$('#ebw').style.display=$('#eb').checked?'':'none'};
+$('#scb').onclick=async()=>{const c=await scanISBN();if(c)doLookup(c)};
+$('#lkb').onclick=()=>doLookup($('#isbn').value);
+$('#isbn').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();doLookup($('#isbn').value)}};
 $('#img').onchange=async e=>{newImg=null;const f=e.target.files[0];
-if(f){try{if(!f.type.startsWith('image/'))throw Error('กรุณาเลือกไฟล์รูปภาพ');if(f.size>10e6)throw Error('ไฟล์ใหญ่เกิน 10 MB');newImg=await toImg(f);delImg=false}catch(er){alert(er.message);e.target.value=''}}
+if(f){try{if(!f.type.startsWith('image/'))throw Error('กรุณาเลือกไฟล์รูปภาพ');if(f.size>10e6)throw Error('ไฟล์ใหญ่เกิน 10 MB');newImg=await toImg(f);delImg=false;urlImg=''}catch(er){alert(er.message);e.target.value=''}}
 pv()};
 $('#cb').onclick=()=>itemsV();
 $('#af').onsubmit=async e=>{e.preventDefault();const y=$('#yr').value.trim();
 if(!yearOk(y)){alert('ปีที่พิมพ์ต้องเป็น พ.ศ. 4 หลัก เช่น 2566');return}
+const raw=$('#isbn').value.trim(),isbn=raw?isbnOK(raw):'';if(raw&&!isbn){alert('ISBN ไม่ถูกต้อง ตรวจเลขอีกครั้ง');return}
+const eb=$('#eb').checked,pages=$('#ep').value.split(/\n\s*---\s*\n/).map(x=>x.trim()).filter(Boolean);
+if(eb&&pages.length<=CFG.freePages){alert('อีบุ๊กต้องมีอย่างน้อย '+(CFG.freePages+1)+' หน้า เพื่อให้มีส่วนที่ต้องยืมอ่านต่อ');return}
 const sb=$('#sb');sb.disabled=true;
-try{const f={title:$('#n').value.trim(),type:$('#ty').value.trim(),pub:$('#pub').value.trim(),year:y,qty:Math.max(1,+$('#q').value||1)};
-if(editId){const n=(await load('loans',[])).d.filter(l=>l.itemId==editId&&isAct(l.status)).length;if(f.qty<n)throw Error('จำนวนต้องไม่น้อยกว่าจำนวนที่ถูกยืม/จองอยู่ ('+n+' เล่ม)')}
-await upd('books',[],d=>{if(editId){const x=d.find(z=>z.id==editId);if(!x)throw Error('ไม่พบรายการนี้แล้ว');Object.assign(x,f);if(newImg)x.img=newImg;else if(delImg)delete x.img}else d.push({id:'B'+Date.now(),...f,...(newImg?{img:newImg}:{})})});
+try{const id=editId||'B'+Date.now()+Math.random().toString(36).slice(2,5),wasE=editId&&(books.find(x=>x.id==editId)||{}).ebook;
+const f={title:$('#n').value.trim(),type:$('#ty').value.trim(),author:$('#au').value.trim(),pub:$('#pub').value.trim(),year:y,desc:$('#ds').value.trim(),isbn,ebook:eb,qty:Math.max(1,+$('#q').value||1)};
+if(editId&&!eb){const n=(await load('loans',[])).d.filter(l=>l.itemId==editId&&actB(l)).length;if(f.qty<n)throw Error('จำนวนต้องไม่น้อยกว่าจำนวนที่ถูกยืม/จองอยู่ ('+n+' เล่ม)')}
+await upd('books',[],d=>{if(isbn&&d.some(b=>b.isbn==isbn&&b.id!=editId))throw Error('ISBN นี้มีในระบบแล้ว ใช้ปุ่มสแกนเพื่อเพิ่มจำนวนเล่มแทน');
+let t;if(editId){t=d.find(z=>z.id==editId);if(!t)throw Error('ไม่พบรายการนี้แล้ว');Object.assign(t,f)}else{t={id,added:today(),...f};d.push(t)}
+const im=newImg||urlImg;if(im)t.img=im;else if(delImg)delete t.img});
+if(eb||wasE)await upd('content',CT(),c=>{c.ebooks=c.ebooks||{};if(eb)c.ebooks[id]={pages};else delete c.ebooks[id]});
 show('items')}catch(er){alert(er.message);sb.disabled=false}}}
-function edB(id){const b=books.find(x=>x.id==id);if(!b)return;editId=id;newImg=null;delImg=false;
-$('#n').value=b.title||'';$('#ty').value=b.type||'';$('#pub').value=b.pub||'';$('#yr').value=b.year||'';$('#q').value=b.qty;$('#img').value='';
-$('#sb').innerHTML=ic('check')+'บันทึก';$('#cb').style.display='';pv();scrollTo({top:0,behavior:'smooth'});$('#n').focus()}
-async function rmB(id){try{const n=(await load('loans',[])).d.filter(l=>l.itemId==id&&isAct(l.status)).length;
+async function edB(id){const b=books.find(x=>x.id==id);if(!b)return;editId=id;newImg=null;urlImg='';delImg=false;
+$('#isbn').value=b.isbn||'';$('#n').value=b.title||'';$('#au').value=b.author||'';$('#ty').value=b.type||'';$('#pub').value=b.pub||'';$('#yr').value=b.year||'';$('#q').value=b.qty||1;$('#ds').value=b.desc||'';$('#img').value='';
+$('#eb').checked=!!b.ebook;$('#ebw').style.display=b.ebook?'':'none';$('#ep').value='';
+$('#sb').innerHTML=ic('check')+'บันทึก';$('#cb').style.display='';pv();scrollTo({top:0,behavior:'smooth'});$('#n').focus();
+if(b.ebook){try{const c=(await load('content',CT())).d;$('#ep').value=(((c.ebooks||{})[id]||{}).pages||[]).join('\n\n---\n\n')}catch(e){alert(e.message)}}}
+async function rmB(id){try{const bk=books.find(x=>x.id==id)||{},n=(await load('loans',[])).d.filter(l=>l.itemId==id&&actB(l)).length;
 if(n){alert('ลบไม่ได้ ยังมี '+n+' รายการที่รออนุมัติหรือกำลังยืมอยู่ ต้องรับคืนหรือปฏิเสธก่อน');return}
-if(confirm('ลบรายการนี้? ประวัติการยืมเดิมจะยังอยู่')){await upd('books',[],d=>d.filter(y=>y.id!=id));show('items')}}catch(e){alert(e.message)}}
+if(confirm('ลบรายการนี้? ประวัติการยืมเดิมจะยังอยู่')){await upd('books',[],d=>d.filter(y=>y.id!=id));if(bk.ebook){try{await upd('content',CT(),c=>{c.ebooks=c.ebooks||{};delete c.ebooks[id]})}catch(e){}}show('items')}}catch(e){alert(e.message)}}
+async function newsV(){try{const c=(await load('content',CT())).d,N=(c.news||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(b.id).localeCompare(String(a.id)));
+$('#v').innerHTML=`<form class="card af" id="nf"><div class="wf"><label>หัวข้อประกาศ</label><input id="nt" required maxlength="120"></div><div class="wf"><label>รายละเอียด</label><textarea id="nb" rows="4" required maxlength="2000"></textarea></div><div><label>ลิงก์ไปหนังสือ (ถ้ามี)</label><select id="nk"><option value="">ไม่ระบุ</option>${books.map(b=>`<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}</select></div><div class="afb"><button class="btn">${ic('plus')}ประกาศ</button></div></form><br><p class="mut">หนังสือที่เพิ่มใหม่จะขึ้นในส่วน "หนังสือเข้าใหม่" ของหน้าข่าวสารอัตโนมัติ 30 วัน ไม่ต้องประกาศซ้ำ</p><div class="wrap"><table><tr><th>วันที่</th><th>หัวข้อ</th><th></th></tr>${N.map(n=>`<tr><td>${th(n.date)}</td><td>${esc(n.title)}</td><td><button class="btn g" onclick="rmN('${esc(n.id)}')">${ic('trash')}ลบ</button></td></tr>`).join('')||'<tr><td colspan=3>ยังไม่มีประกาศ</td></tr>'}</table></div>`;
+$('#nf').onsubmit=async e=>{e.preventDefault();try{const t=$('#nt').value.trim(),b=$('#nb').value.trim(),k=$('#nk').value;await upd('content',CT(),c=>{c.news=c.news||[];c.news.push({id:'N'+Date.now(),title:t,body:b,date:today(),bookId:k})});show('news')}catch(er){alert(er.message)}}}catch(e){$('#v').textContent=e.message}}
+async function rmN(id){if(!confirm('ลบประกาศนี้?'))return;try{await upd('content',CT(),c=>{c.news=(c.news||[]).filter(n=>n.id!=id)});show('news')}catch(e){alert(e.message)}}
 function usersV(){const U=Object.entries(users);$('#v').innerHTML=`<div class="wrap"><table><tr><th>รหัสนักศึกษา</th><th>ชื่อ</th><th>ระดับ</th><th>แผนก</th><th>อีเมล</th><th></th></tr>${U.map(([k,u])=>`<tr><td>${k}</td><td>${esc(u.first+' '+u.last)}</td><td>${u.level}</td><td>${esc(u.dept)}</td><td>${esc(u.email)}</td><td><button class="btn g" onclick="rmU('${k}')">${ic('trash')}ลบ</button></td></tr>`).join('')||'<tr><td colspan=6>ยังไม่มีผู้ใช้</td></tr>'}</table></div>`}
 async function rmU(k){const n=loans.filter(l=>l.uid==k&&isAct(l.status)).length;
 try{if(confirm(n?'ผู้ใช้นี้ยังมี '+n+' รายการที่รออนุมัติหรือกำลังยืมอยู่ ยืนยันลบ?':'ลบผู้ใช้นี้? ประวัติการยืมจะยังอยู่')){await upd('users',{},u=>{delete u[k]});show('users')}}catch(e){alert(e.message)}}

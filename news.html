@@ -1,0 +1,19 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#12060a"><title>ข่าวสาร · ห้องสมุด</title><link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><style>
+h2.sec{font-size:1.2rem;font-weight:600;margin:28px 0 12px}
+.nw{cursor:pointer}.nw .meta{margin:6px 0 0}
+.nn{margin-bottom:14px}.nn h3{font-size:1.1rem;line-height:1.4}.nn p.body{white-space:pre-line;margin:8px 0 0}
+</style></head><body><main><h1>ประชาสัมพันธ์</h1>
+<h2 class="sec">หนังสือเข้าใหม่ (30 วันล่าสุด)</h2><div class="grid" id="nw"><div class="card sk"></div><div class="card sk"></div></div>
+<h2 class="sec">ประกาศจากห้องสมุด</h2><div id="nl">กำลังโหลด...</div></main>
+<script src="app.js"></script><script>
+const m=guard('*');nav('news.html');
+const pal=['#7a1626','#b3122d','#5a0f1b','#9b1c31','#44121c'],hs=s=>[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%5;
+const go=id=>{if(m.role=='user')location.href='borrow.html?b='+encodeURIComponent(id)};
+load('books',[]).then(({d})=>{
+const N=d.filter(isNew).sort((a,b)=>b.added.localeCompare(a.added));
+$('#nw').innerHTML=N.map((i,k)=>{const bg=okImg(i.img)?`;background-image:linear-gradient(to top,rgba(0,0,0,.8),rgba(0,0,0,.1)),${imgCss(i.img)};background-size:cover;background-position:center`:'';
+return `<article class="card it nw" style="--d:${k*60}ms" onclick="go('${esc(i.id)}')"><div class="cv" style="--c:${pal[hs(i.title)]}${bg}"><b>${esc(i.title)}</b><small>${esc(i.author||i.type||'ทั่วไป')}${i.ebook?' · อีบุ๊ก':''}</small></div><div class="meta">เข้าระบบ ${th(i.added)}</div></article>`}).join('')||'<p class="mut">ยังไม่มีหนังสือเข้าใหม่ในช่วงนี้</p>'}).catch(e=>$('#nw').textContent=e.message);
+load('content',{news:[],ebooks:{}}).then(({d})=>{
+const N=(d.news||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(b.id).localeCompare(String(a.id)));
+$('#nl').innerHTML=N.map(n=>`<article class="card nn"><h3>${esc(n.title)}</h3><span class="mut">${th(n.date)}</span><p class="body">${esc(n.body)}</p>${n.bookId&&m.role=='user'?`<div style="margin-top:12px"><button class="btn g" onclick="go('${esc(n.bookId)}')">ดูหนังสือที่เกี่ยวข้อง</button></div>`:''}</article>`).join('')||'<p class="mut">ยังไม่มีประกาศ</p>'}).catch(e=>$('#nl').textContent='โหลดประกาศไม่ได้: '+e.message);
+</script></body></html>
