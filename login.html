@@ -8,9 +8,9 @@ redirectIfIn();$('#ff').innerHTML=FORM();const sw=a=>{$('#msg').textContent='';$
 $('#t1').onclick=()=>sw(0);$('#t2').onclick=()=>sw(1);
 const go=u=>{document.body.classList.add('leave');setTimeout(()=>location=u,500)},bad=t=>{$('#msg').style.color='#ff9aa8';$('#msg').textContent=t;const b=$('#bx');b.classList.remove('sh');void b.offsetWidth;b.classList.add('sh')};
 $('#f1').onsubmit=async e=>{e.preventDefault();$('#msg').textContent='';const id=$('#id').value.trim(),pw=$('#pw').value.trim();
-try{if(id==CFG.adminUser){if(await sha(pw)!=CFG.adminHash)throw Error('รหัสผ่านไม่ถูกต้อง');sessionStorage.me=JSON.stringify({role:'admin',name:'ผู้ดูแล'});return go('Admin.html')}
+try{if(id==CFG.adminUser){if(await sha(pw)!=CFG.adminHash)throw Error('รหัสผ่านไม่ถูกต้อง');sessionStorage.me=JSON.stringify({role:'admin',name:'ผู้ดูแล'});return go(homeOf('admin'))}
 const u=(await load('users',{})).d[id];if(!u||u.pw!=await sha(id+':'+pw))throw Error('รหัสนักศึกษาหรือรหัสผ่านไม่ถูกต้อง');
-sessionStorage.me=JSON.stringify({role:'user',id,name:u.first+' '+u.last});go('borrow.html')}catch(x){bad(x.message)}};
+sessionStorage.me=JSON.stringify({role:'user',id,name:u.first+' '+u.last});go(homeOf('user'))}catch(x){bad(x.message)}};
 $('#f2').onsubmit=async e=>{e.preventDefault();const id=$('#rid').value,g=GET();if(!validDob(g.dob))return bad('วันเกิดไม่ถูกต้อง กรอกแบบ 12/08/2551 (พ.ศ.)');const pw=await sha(id+':'+g.dob);
 try{await upd('users',{},u=>{if(u[id])throw Error('รหัสนี้ลงทะเบียนแล้ว');u[id]={...g,pw}});sw(0);$('#msg').style.color='#7be0a4';$('#msg').textContent='สมัครสำเร็จ ใช้รหัสนักศึกษาและวันเกิดเป็นรหัสผ่าน'}catch(x){bad(x.message)}};
 </script></body></html>

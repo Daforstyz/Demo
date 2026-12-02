@@ -4,6 +4,7 @@ const CFG = {
   maxDays: 14,  // เลือกวันคืนได้ไม่เกินกี่วัน
   maxLoans: 3,  // ยืม/จองพร้อมกันได้สูงสุดกี่เล่ม
   freePages: 3, // อีบุ๊กอ่านฟรีกี่หน้าแรก
+  landing: { user: 'news.html', admin: 'news.html' }, // หน้าแรกหลังเข้าสู่ระบบ (แอดมินอยากเข้า Admin.html ก่อน ให้แก้เป็น 'Admin.html')
   // TODO: ย้ายการตรวจรหัสแอดมินไปที่ Worker แล้วลบสองบรรทัดนี้ (ต้องแก้ login.html ด้วย)
   adminUser: 'admin',
   adminHash: 'bc78e58d55cde1346e68f8e5fe588dedf62fa457aa646a500a53347faff6ee24',
@@ -55,7 +56,7 @@ const me = () => {
   try { return JSON.parse(sessionStorage.me || 'null'); } catch { return null; }
 };
 
-const homeOf = r => r === 'admin' ? 'Admin.html' : 'borrow.html';
+const homeOf = r => CFG.landing[r === 'admin' ? 'admin' : 'user'] || 'news.html';
 
 function guard(role) {
   const m = me();
@@ -79,8 +80,8 @@ function logout() {
 function nav(on) {
   const a = me().role === 'admin';
   const L = a
-    ? [['Admin.html', 'shield', 'จัดการระบบ'], ['news.html', 'file', 'ข่าวสาร']]
-    : [['borrow.html', 'book', 'ยืม-คืน'], ['news.html', 'file', 'ข่าวสาร'], ['History.html', 'clock', 'ประวัติ'], ['Register.html', 'user', 'โปรไฟล์']];
+    ? [['news.html', 'file', 'ข่าวสาร'], ['Admin.html', 'shield', 'จัดการระบบ']]
+    : [['news.html', 'file', 'ข่าวสาร'], ['borrow.html', 'book', 'ยืม-คืน'], ['History.html', 'clock', 'ประวัติ'], ['Register.html', 'user', 'โปรไฟล์']];
   document.body.insertAdjacentHTML('afterbegin',
     `<header class="top"><b>${ic('book')} ระบบยืมคืน</b>${L.map(([h, i, t]) =>
       `<a class="${h == on ? 'on' : ''}" href="${h}">${ic(i)}${t}</a>`).join('')}<button onclick="logout()">${ic('out')}ออก</button></header>`);
